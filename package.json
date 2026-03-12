@@ -1,0 +1,53 @@
+{
+  "name": "time-balancer",
+  "version": "2.0.0",
+  "description": "Universal test distribution system for WDIO multi-package projects",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "bin": "./bin/cli.js",
+  "exports": {
+    ".": "./src/index.ts",
+    "./config": "./src/config/index.ts"
+  },
+  "scripts": {
+    "test": "vitest",
+    "test:run": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src tests",
+    "distribute": "tsx src/cli.ts distribute",
+    "weights": "tsx src/cli.ts generate-weights",
+    "weights:wdio": "tsx src/cli.ts generate-weights --framework wdio",
+    "weights:playwright": "tsx src/cli.ts generate-weights --framework playwright",
+    "weights:cypress": "tsx src/cli.ts generate-weights --framework cypress",
+    "weights:vitest": "tsx src/cli.ts generate-weights --framework vitest",
+    "weights:jest": "tsx src/cli.ts generate-weights --framework jest"
+  },
+  "keywords": [
+    "wdio",
+    "test-distribution",
+    "load-balancing",
+    "parallel-testing",
+    "ci-cd",
+    "monorepo"
+  ],
+  "author": "MobileBytes",
+  "license": "MIT",
+  "dependencies": {
+    "ajv": "^8.12.0",
+    "chalk": "^5.3.0",
+    "commander": "^11.1.0",
+    "ora": "^8.0.1",
+    "tsx": "^4.7.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "eslint": "^10.0.3",
+    "typescript": "^5.3.0",
+    "typescript-eslint": "^8.57.0",
+    "vitest": "^1.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

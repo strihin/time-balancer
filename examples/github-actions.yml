@@ -1,0 +1,150 @@
+name: E2E Tests with Time Balancer
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: 'Test suite to run'
+        required: true
+        type: choice
+        options:
+          - smoke
+          - regression
+          - critical
+      component:
+        description: 'Component to test'
+        required: true
+        type: choice
+        options:
+          - AP
+          - OO
+          - NextGen
+      env:
+        description: 'Environment'
+        required: true
+        type: choice
+        options:
+          - dev
+          - staging
+          - prod
+
+jobs:
+  distribute_tests:
+    name: Distribute Tests
+    runs-on: ubuntu-latest
+    outputs:
+      instance_list: ${{ steps.distribute.outputs.instance_list }}
+      instance_count: ${{ steps.distribute.outputs.instance_count }}
+      shards: ${{ steps.distribute.outputs.shards }}
+    
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'yarn'
+
+      - name: Install Dependencies
+        run: yarn install --immutable
+
+      - name: Build Time Balancer
+        run: yarn workspace time-balancer build
+
+      - name: Distribute Tests
+        id: distribute
+        run: |
+          npx time-balancer distribute \
+            --suite ${{ inputs.suite }} \
+            --component ${{ inputs.component }} \
+            --env ${{ inputs.env }} \
+            >> $GITHUB_OUTPUT
+
+      - name: Upload Shard Files
+        uses: actions/upload-artifact@v4
+        with:
+          name: shard-specs
+          path: .tmp/shard-specs/
+          retention-days: 1
+
+  run_tests:
+    name: Run Tests
+    needs: distribute_tests
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        instance: ${{ fromJson(needs.distribute_tests.outputs.instance_list) }}
+    
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'yarn'
+
+      - name: Download Shard Files
+        uses: actions/download-artifact@v4
+        with:
+          name: shard-specs
+          path: .tmp/shard-specs/
+
+      - name: Install Dependencies
+        run: yarn install --immutable
+
+      - name: Display Shard Info
+        run: |
+          SHARD_FILE=".tmp/shard-specs/shard_${{ matrix.instance }}_specs.json"
+          echo "Running tests from: $SHARD_FILE"
+          cat $SHARD_FILE | jq -r '.[]'
+
+      - name: Run WDIO Tests
+        run: |
+          SHARD_FILE=".tmp/shard-specs/shard_${{ matrix.instance }}_specs.json"
+          SPECS=$(cat $SHARD_FILE | jq -r 'join(" ")')
+          
+          # Run based on component
+          if [ "${{ inputs.component }}" = "AP" ]; then
+            yarn web ap:suite --spec $SPECS
+          elif [ "${{ inputs.component }}" = "OO" ]; then
+            yarn web oo:suite --spec $SPECS
+          elif [ "${{ inputs.component }}" = "NextGen" ]; then
+            yarn app nextgen:suite --spec $SPECS
+          fi
+
+      - name: Upload Test Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ inputs.component }}-${{ matrix.instance }}
+          path: |
+            packages/web/logs/
+            packages/mobile/logs/
+          retention-days: 7
+
+  aggregate_results:
+    name: Aggregate Results
+    needs: [distribute_tests, run_tests]
+    if: always()
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Download All Results
+        uses: actions/download-artifact@v4
+        with:
+          pattern: test-results-*
+          path: ./all-results
+
+      - name: Analyze Results
+        run: |
+          echo "Test execution complete for ${{ inputs.suite }}"
+          echo "Component: ${{ inputs.component }}"
+          echo "Instances: ${{ needs.distribute_tests.outputs.instance_count }}"
+          
+          # Aggregate pass/fail counts
+          find ./all-results -name "*.log" -o -name "*.json"

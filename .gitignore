@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Local test data and generated weights
+.input/
+.output/
+
+# Yarn
+install-state.gz
+
+# Legacy docs
+MIGRATION.md
+
+# Misc
+*.log
+.DS_Store
